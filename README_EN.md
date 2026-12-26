@@ -121,10 +121,10 @@ In DSH, open **Discover → Settings → Plugin indexes** and add either source.
 
 Save the settings, refresh Discover and search for **Our Free Model**. Check that the package name is `@ebony-vinyl/dsh-our-free-model` and select **Install**. DSH selects the latest stable version compatible with your host.
 
-Version 3.1.0 is currently available on npm and can be installed from the command line.
+To install the latest npm release from the command line, run the following command.
 
 ```sh
-dsh plugin add @ebony-vinyl/dsh-our-free-model@3.1.0
+dsh plugin add @ebony-vinyl/dsh-our-free-model
 ```
 
 ### Install from npm
@@ -144,7 +144,7 @@ The bare name `dsh-our-free-model` on npm is packaged by a third party and does 
 When the host restricts `link:` dependencies or junctions, install a tarball built from audited source into the profile: put the package in `<DSH_HOME>/profiles/<profile>/vendor/`, point the profile's `package.json` dependencies at it, and append `dsh-our-free-model` to `dsh.profile.bundles`.
 
 ```json
-"dsh-our-free-model": "file:./vendor/dsh-our-free-model-3.2.5.tgz"
+"dsh-our-free-model": "file:./vendor/dsh-our-free-model-3.2.7.tgz"
 ```
 
 The filename version follows this repository's `package.json`; do not substitute a same-named npm registry version. Full steps and caveats are in the [install notes](docs/install.md#手工安装本地-tarball).
@@ -171,7 +171,7 @@ It defaults to `~/.our-free-model` and port 18900, has its own API key, and neve
 
 ### When installation fails
 
-`PROFILE_UPGRADE_REQUIRED`, `ERR_PNPM_VIRTUAL_STORE_DIR_MAX_LENGTH_DIFF`, a failing `git ls-remote`, or a profile owned by Electron: causes and fixes are in the [install notes](docs/install.md).
+`PROFILE_UPGRADE_REQUIRED`, `ERR_PNPM_VIRTUAL_STORE_DIR_MAX_LENGTH_DIFF`, `ERR_PNPM_UNEXPECTED_STORE`, a failing `git ls-remote`, or a profile owned by Electron: causes and fixes are in the [install notes](docs/install.md).
 
 ## Where the models come from
 

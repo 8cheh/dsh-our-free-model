@@ -6,6 +6,7 @@
  */
 import http from 'node:http'
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
@@ -191,19 +192,72 @@ try {
     assert.equal(response.status, 404)
   })
 
+  for (const [name, module] of [
+    ['插件', await import('../src/feed.js')],
+    ['独立版', await import('../packages/standalone/feedback.mjs')],
+  ]) {
+    await check(name + '切换收集器后拒绝旧令牌，重新登录后经反代落盘', async () => {
+      let requests = 0
+      const proxy = http.createServer((req, res) => {
+        requests++
+        if (!req.url.startsWith('/feedback/')) return res.writeHead(404).end()
+        const upstream = http.request(base + req.url.slice('/feedback'.length), {
+          method: req.method, headers: req.headers,
+        }, response => {
+          res.writeHead(response.statusCode, response.headers)
+          response.pipe(res)
+        })
+        upstream.on('error', () => res.writeHead(502).end())
+        req.pipe(upstream)
+      })
+      await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve))
+      try {
+        pollState = 'granted'
+        const config = { feedbackUrl: base }
+        const client = module.createFeedback({ settings: () => config, persist: patch => Object.assign(config, patch) })
+        const login = async () => assert.equal((await client.poll(await client.start())).status, 'ok')
+        await login()
+        config.feedbackUrl = 'http://127.0.0.1:' + proxy.address().port + '/feedback/'
+        const payload = { kind: 'wish', title: name, detail: 'offline migration test' }
+        await assert.rejects(client.submit(payload), { statusCode: 401 })
+        assert.equal(requests, 0)
+        await login()
+        const { id } = await client.submit(payload)
+        assert.equal(requests, 3)
+        const files = fs.readdirSync(dataDir, { recursive: true }).filter(file => path.basename(file) === id + '.json')
+        assert.equal(files.length, 1)
+        const file = path.join(dataDir, files[0])
+        assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).title, name)
+        const stat = fs.lstatSync(file)
+        assert.ok(stat.isFile())
+        if (process.platform !== 'win32') assert.equal(stat.mode & 0o777, 0o600)
+      } finally { proxy.close() }
+    })
+  }
+
   await check('未配置客户端时登录明确报错', async () => {
     const bare = path.join(dataDir, 'bare.mjs')
     fs.writeFileSync(bare, serverSource)
-    const barePort = port + 500
+    // Reserve a free port instead of deriving one from the test server. The
+    // derived port could collide with another listener (or exceed 65535) and
+    // the child would never start, which surfaced as a bare `fetch failed`.
+    const reservation = net.createServer()
+    await new Promise((resolve, reject) => reservation.once('error', reject).listen(0, '127.0.0.1', resolve))
+    const barePort = reservation.address().port
+    await new Promise(resolve => reservation.close(resolve))
     const proc = (await import('node:child_process')).spawn(process.execPath, [bare], {
       env: { ...process.env, PORT: String(barePort), HOST: '127.0.0.1', FEEDBACK_DATA_DIR: dataDir, GITHUB_CLIENT_ID: '' },
       stdio: 'ignore',
     })
     try {
+      let ready = false
       for (let attempt = 0; attempt < 60; attempt++) {
-        try { if ((await fetch(`http://127.0.0.1:${barePort}/api/health`)).ok) break } catch { /* wait */ }
+        try {
+          if ((await fetch(`http://127.0.0.1:${barePort}/api/health`)).ok) { ready = true; break }
+        } catch { /* wait */ }
         await new Promise(resolve => setTimeout(resolve, 100))
       }
+      assert.ok(ready, `bare server did not start on 127.0.0.1:${barePort}`)
       const response = await fetch(`http://127.0.0.1:${barePort}/api/auth/start`, { method: 'POST' })
       assert.equal(response.status, 503)
       assert.equal((await response.json()).error, 'unconfigured')
